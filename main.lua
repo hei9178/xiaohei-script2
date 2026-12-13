@@ -1,9 +1,43 @@
 -- ==========================================
--- 🐳 小黑卡密验证门神 (防崩溃/防拦截版)
+-- 🐳 小黑一机一码全自动验证系统
 -- ==========================================
 local player = game.Players.LocalPlayer
 local CoreGui = game:GetService("CoreGui")
-local VALID_KEY = "xiaoheinb6669178"
+local HttpService = game:GetService("HttpService")
+
+-- ⚠️【已自动填入爸爸的配置】
+local BIN_ID = "6b1e4c219ae09061bbab16f4"
+local MASTER_KEY = "$2a$10$kRb.3IyYev/42fONnJ8yvu3GAI4fQZyu8nHgdlCzvidMggweCrczm"
+local API_URL = "https://api.jsonbin.io/v3/b/" .. BIN_ID
+
+-- ==========================================
+-- 极致兼容：全自动提取设备唯一指纹 (HWID)
+-- ==========================================
+local function getHWID()
+    local hwid = "UnknownDevice"
+    -- 方案1：尝试获取 Roblox 官方设备ID
+    pcall(function()
+        hwid = game:GetService("RbxAnalyticsService"):GetClientId()
+    end)
+    
+    -- 方案2：如果官方ID拿不到（有些手机不支持），就直接提取执行器硬件ID
+    if hwid == "UnknownDevice" or hwid == "" then
+        pcall(function()
+            if gethwid then hwid = gethwid() 
+            elseif syn and syn.get_hwid then hwid = syn.get_hwid()
+            end
+        end)
+    end
+    
+    -- 方案3：如果还不行，提取玩家账号加上神秘代码防伪
+    if hwid == "UnknownDevice" or hwid == "" then
+        hwid = "UID_" .. tostring(player.UserId) .. "_2024"
+    end
+    
+    return tostring(hwid)
+end
+
+local myHWID = getHWID()
 
 -- 兼容 Delta 的隐藏容器
 local parentUI = CoreGui
@@ -12,6 +46,9 @@ pcall(function() parentUI = gethui() end)
 if parentUI:FindFirstChild("KeySystemUI") then parentUI.KeySystemUI:Destroy() end
 if parentUI:FindFirstChild("FengYu-133") then parentUI["FengYu-133"]:Destroy() end
 
+-- ==========================================
+-- 创建验证 UI
+-- ==========================================
 local KeyUI = Instance.new("ScreenGui")
 KeyUI.Name = "KeySystemUI"
 KeyUI.ResetOnSpawn = false
@@ -33,7 +70,7 @@ Stroke.Thickness = 2
 local Title = Instance.new("TextLabel")
 Title.Size = UDim2.new(1, 0, 0, 50)
 Title.BackgroundTransparency = 1
-Title.Text = "🔒 小黑外卖脚本验证"
+Title.Text = "🔒 小黑一机一码验证"
 Title.TextColor3 = Color3.fromRGB(255, 255, 255)
 Title.Font = Enum.Font.GothamBold
 Title.TextSize = 20
@@ -55,7 +92,7 @@ local VerifyBtn = Instance.new("TextButton")
 VerifyBtn.Size = UDim2.new(0.8, 0, 0, 40)
 VerifyBtn.Position = UDim2.new(0.1, 0, 0, 120)
 VerifyBtn.BackgroundColor3 = Color3.fromRGB(0, 150, 255)
-VerifyBtn.Text = "验证并启动"
+VerifyBtn.Text = "验证并自动绑定"
 VerifyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 VerifyBtn.Font = Enum.Font.GothamBold
 VerifyBtn.TextSize = 15
@@ -83,20 +120,20 @@ Status.TextSize = 13
 Status.Parent = MainBox
 
 -- ==========================================
--- 验证通过后执行的代码 (防崩溃优化)
+-- 验证成功后的外挂主代码
 -- ==========================================
 local function LoadMainScript()
     local StarterGui = game:GetService("StarterGui")
     pcall(function()
         StarterGui:SetCore("SendNotification", {
             Title = "验证成功",
-            Text = "尊贵的大佬:"..player.Name.."，祝你刷钱愉快！",
+            Text = "尊贵的大佬:"..player.Name.."，设备已自动绑定！",
             Duration = 10,
         })
     end)
     
     repeat task.wait() until game:IsLoaded()
-
+    
     local playerGui = player:FindFirstChild("PlayerGui")
     for _, name in ipairs({"FatFishV25", "FatFishV30", "FatFishV31", "FatFishV27", "FatFishV24", "FatFishV15", "FatFishV14", "FatFishUI_V4", "FatFishV5", "FatFishDeliveryUI", "FengYu-133"}) do
         local old = playerGui:FindFirstChild(name)
@@ -365,9 +402,6 @@ local function LoadMainScript()
     end
     function Fenglib:SetSFXEnabled(state) SFXEnabled = state end
 
-    -- ==========================================
-    -- 3. 初始化 UI 窗口并接入刷钱逻辑
-    -- ==========================================
     local Window = Fenglib:CreateWindow({
         Title = "刷",
         Subtitle = "全自动瞬移取餐/送达",
@@ -475,19 +509,76 @@ local function LoadMainScript()
 end
 
 -- ==========================================
--- 验证按钮点击事件
+-- 启动自动验证
 -- ==========================================
 VerifyBtn.MouseButton1Click:Connect(function()
-    if Input.Text == VALID_KEY then
-        Status.Text = "✅ 卡密正确！正在加载..."
-        Status.TextColor3 = Color3.fromRGB(0, 255, 100)
-        task.wait(1)
-        KeyUI:Destroy() 
-        LoadMainScript() 
-    else
-        Status.Text = "❌ 卡密错误！找我获取！"
-        Status.TextColor3 = Color3.fromRGB(255, 100, 100)
-        task.wait(2)
-        player:Kick("❌ 卡密错误！你已被踢出！\n请联系小黑获取卡密QQ:3927252238")
+    local userKey = Input.Text
+    if userKey == "" then
+        Status.Text = "❌ 请输入卡密！"
+        return
     end
+
+    Status.Text = "⏳ 正在自动识别设备并验证..."
+    Status.TextColor3 = Color3.fromRGB(255, 200, 0)
+    
+    task.spawn(function()
+        local getSuccess, response = pcall(function()
+            local req = request or http_request or syn.request
+            local res = req({
+                Url = API_URL .. "/latest",
+                Method = "GET",
+                Headers = { ["X-Master-Key"] = MASTER_KEY }
+            })
+            return res.Body
+        end)
+        
+        if not getSuccess then
+            Status.Text = "❌ 网络错误，无法连接云端！"
+            return
+        end
+
+        local decoded = HttpService:JSONDecode(response)
+        local data = decoded.record
+        
+        if data[userKey] == nil then
+            Status.Text = "❌ 卡密不存在！"
+            task.wait(2)
+            player:Kick("❌ 卡密不存在！请联系小黑获取卡密QQ:3927252238")
+            return
+        end
+
+        local keyInfo = data[userKey]
+
+        if keyInfo.used == false then
+            data[userKey].used = true
+            data[userKey].device = myHWID
+            
+            local req = request or http_request or syn.request
+            req({
+                Url = API_URL,
+                Method = "PUT",
+                Headers = { ["Content-Type"] = "application/json", ["X-Master-Key"] = MASTER_KEY },
+                Body = HttpService:JSONEncode(data)
+            })
+            
+            Status.Text = "✅ 验证成功！自动绑定当前设备！"
+            Status.TextColor3 = Color3.fromRGB(0, 255, 100)
+            task.wait(1)
+            KeyUI:Destroy() 
+            LoadMainScript() 
+            
+        elseif keyInfo.used == true then
+            if keyInfo.device == myHWID then
+                Status.Text = "✅ 设备匹配成功！欢迎大佬！"
+                Status.TextColor3 = Color3.fromRGB(0, 255, 100)
+                task.wait(1)
+                KeyUI:Destroy() 
+                LoadMainScript() 
+            else
+                Status.Text = "❌ 卡密已被其他手机绑定！"
+                task.wait(2)
+                player:Kick("❌ 该卡密已被其他设备绑定！\n如需换绑请联系小黑QQ:3927252238")
+            end
+        end
+    end)
 end)
