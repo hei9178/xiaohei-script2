@@ -1,53 +1,48 @@
 -- ==========================================
--- 🐳 小黑一机一码全自动验证系统
+-- 🐳 小黑一机一码验证 + 外卖印钞机 + 车辆魔改 V6（测试版）
 -- ==========================================
 local player = game.Players.LocalPlayer
 local CoreGui = game:GetService("CoreGui")
 local HttpService = game:GetService("HttpService")
 
--- ⚠️【已自动填入爸爸的配置】
+-- ⚠️【爸爸的云端配置】
 local BIN_ID = "6b1e4c219ae09061bbab16f4"
 local MASTER_KEY = "$2a$10$kRb.3IyYev/42fONnJ8yvu3GAI4fQZyu8nHgdlCzvidMggweCrczm"
 local API_URL = "https://api.jsonbin.io/v3/b/" .. BIN_ID
 
 -- ==========================================
--- 极致兼容：全自动提取设备唯一指纹 (HWID)
+-- 全自动设备指纹 (HWID)
 -- ==========================================
 local function getHWID()
     local hwid = "UnknownDevice"
-    -- 方案1：尝试获取 Roblox 官方设备ID
     pcall(function()
         hwid = game:GetService("RbxAnalyticsService"):GetClientId()
     end)
-    
-    -- 方案2：如果官方ID拿不到（有些手机不支持），就直接提取执行器硬件ID
     if hwid == "UnknownDevice" or hwid == "" then
         pcall(function()
-            if gethwid then hwid = gethwid() 
+            if gethwid then hwid = gethwid()
             elseif syn and syn.get_hwid then hwid = syn.get_hwid()
             end
         end)
     end
-    
-    -- 方案3：如果还不行，提取玩家账号加上神秘代码防伪
     if hwid == "UnknownDevice" or hwid == "" then
         hwid = "UID_" .. tostring(player.UserId) .. "_2024"
     end
-    
     return tostring(hwid)
 end
 
 local myHWID = getHWID()
 
--- 兼容 Delta 的隐藏容器
 local parentUI = CoreGui
 pcall(function() parentUI = gethui() end)
 
-if parentUI:FindFirstChild("KeySystemUI") then parentUI.KeySystemUI:Destroy() end
-if parentUI:FindFirstChild("FengYu-133") then parentUI["FengYu-133"]:Destroy() end
+for _, name in ipairs({ "KeySystemUI", "FengYu-133", "CarModUI" }) do
+    local old = parentUI:FindFirstChild(name)
+    if old then old:Destroy() end
+end
 
 -- ==========================================
--- 创建验证 UI
+-- 验证 UI
 -- ==========================================
 local KeyUI = Instance.new("ScreenGui")
 KeyUI.Name = "KeySystemUI"
@@ -120,27 +115,29 @@ Status.TextSize = 13
 Status.Parent = MainBox
 
 -- ==========================================
--- 验证成功后的外挂主代码
+-- 主功能
 -- ==========================================
 local function LoadMainScript()
     local StarterGui = game:GetService("StarterGui")
     pcall(function()
         StarterGui:SetCore("SendNotification", {
             Title = "验证成功",
-            Text = "尊贵的大佬:"..player.Name.."，设备已自动绑定！",
+            Text = "尊贵的大佬:" .. player.Name .. "，设备已自动绑定！",
             Duration = 10,
         })
     end)
-    
+
     repeat task.wait() until game:IsLoaded()
-    
+
     local playerGui = player:FindFirstChild("PlayerGui")
-    for _, name in ipairs({"FatFishV25", "FatFishV30", "FatFishV31", "FatFishV27", "FatFishV24", "FatFishV15", "FatFishV14", "FatFishUI_V4", "FatFishV5", "FatFishDeliveryUI", "FengYu-133"}) do
-        local old = playerGui:FindFirstChild(name)
+    for _, name in ipairs({ "FatFishV25", "FatFishV30", "FatFishV31", "FatFishV27", "FatFishV24", "FatFishV15", "FatFishV14", "FatFishUI_V4", "FatFishV5", "FatFishDeliveryUI", "FengYu-133", "CarModUI" }) do
+        local old = playerGui and playerGui:FindFirstChild(name)
         if old then old:Destroy() end
     end
     local oldCore = CoreGui:FindFirstChild("FengYu-133")
     if oldCore then oldCore:Destroy() end
+    local oldCar = parentUI:FindFirstChild("CarModUI")
+    if oldCar then oldCar:Destroy() end
 
     local TweenService = game:GetService("TweenService")
     local UserInputService = game:GetService("UserInputService")
@@ -149,14 +146,13 @@ local function LoadMainScript()
     local Players = game:GetService("Players")
     local TextService = game:GetService("TextService")
     local ContentProvider = game:GetService("ContentProvider")
+    local Workspace = game:GetService("Workspace")
     local LocalPlayer = Players.LocalPlayer
 
     local Fenglib = {}
-    local RainbowEnabled = false
-    local RainbowType = "Animated/Cycling Rainbow" 
+    local Registry = {}
+    local ConfigObjects = {}
     local SFXEnabled = true
-    local Registry = {} 
-    local ConfigObjects = {} 
 
     local function startNeonFlowEffect(object, property, speed)
         speed = speed or 0.008
@@ -176,7 +172,10 @@ local function LoadMainScript()
     local function createPulseGlow(object)
         local connection; local isRunning = true
         connection = RunService.Heartbeat:Connect(function()
-            if not object or not object.Parent or not isRunning then if connection then connection:Disconnect() end return end
+            if not object or not object.Parent or not isRunning then
+                if connection then connection:Disconnect() end
+                return
+            end
             local alpha = 0.5 + math.sin(tick() * 3) * 0.3
             if object:IsA("UIStroke") then object.Transparency = alpha
             elseif object:IsA("Frame") or object:IsA("TextButton") then object.BackgroundTransparency = alpha end
@@ -187,39 +186,38 @@ local function LoadMainScript()
     local Sounds = { Hover = "", Click = "", ToggleOn = "", ToggleOff = "", Slide = "", Notification = "rbxassetid://4590657391", Back = "", Error = "", Tab = "" }
     local ToggleAssets = { Bg = "rbxassetid://18772190202", Head = "rbxassetid://18772309008" }
     local SliderAssets = { Bar = "rbxassetid://18772615246", Head = "rbxassetid://18772834246" }
-    local ColorPickerAssets = { Wheel = "rbxassetid://2849458409", Target = "rbxassetid://73265255323268", Grid = "rbxassetid://121484455191370" }
 
-    ContentProvider:PreloadAsync({ToggleAssets.Bg, ToggleAssets.Head, SliderAssets.Bar, SliderAssets.Head, ColorPickerAssets.Wheel, ColorPickerAssets.Target, ColorPickerAssets.Grid, "rbxassetid://10709791437", "rbxassetid://18865373378"})
+    ContentProvider:PreloadAsync({ ToggleAssets.Bg, ToggleAssets.Head, SliderAssets.Bar, SliderAssets.Head, "rbxassetid://10709791437", "rbxassetid://18865373378" })
 
     local function PlaySound(id)
-        if not SFXEnabled or not id or id == "" then return end  
+        if not SFXEnabled or not id or id == "" then return end
         task.spawn(function()
             local s = Instance.new("Sound"); s.SoundId = id; s.Volume = 1; s.Parent = SoundService; s:Play(); game.Debris:AddItem(s, 2)
         end)
     end
 
     local Themes = {
-        Dark   = {Main = Color3.fromRGB(25, 25, 25), Top = Color3.fromRGB(35, 35, 35), Text = Color3.fromRGB(255, 255, 255), Accent = Color3.fromRGB(114, 137, 218), Stroke = Color3.fromRGB(60, 60, 60)},
-        White  = {Main = Color3.fromRGB(240, 240, 240), Top = Color3.fromRGB(255, 255, 255), Text = Color3.fromRGB(25, 25, 25), Accent = Color3.fromRGB(0, 120, 215), Stroke = Color3.fromRGB(200, 200, 200)},
-        Purple = {Main = Color3.fromRGB(30, 25, 35), Top = Color3.fromRGB(40, 30, 45), Text = Color3.fromRGB(255, 255, 255), Accent = Color3.fromRGB(170, 0, 255), Stroke = Color3.fromRGB(80, 40, 80)},
-        Blue   = {Main = Color3.fromRGB(20, 25, 40), Top = Color3.fromRGB(30, 35, 50), Text = Color3.fromRGB(255, 255, 255), Accent = Color3.fromRGB(50, 100, 255), Stroke = Color3.fromRGB(40, 50, 80)},
-        Red    = {Main = Color3.fromRGB(35, 20, 20), Top = Color3.fromRGB(45, 25, 25), Text = Color3.fromRGB(255, 255, 255), Accent = Color3.fromRGB(230, 50, 50), Stroke = Color3.fromRGB(80, 40, 40)},
+        Dark = { Main = Color3.fromRGB(25, 25, 25), Top = Color3.fromRGB(35, 35, 35), Text = Color3.fromRGB(255, 255, 255), Accent = Color3.fromRGB(114, 137, 218), Stroke = Color3.fromRGB(60, 60, 60) },
+        White = { Main = Color3.fromRGB(240, 240, 240), Top = Color3.fromRGB(255, 255, 255), Text = Color3.fromRGB(25, 25, 25), Accent = Color3.fromRGB(0, 120, 215), Stroke = Color3.fromRGB(200, 200, 200) },
+        Purple = { Main = Color3.fromRGB(30, 25, 35), Top = Color3.fromRGB(40, 30, 45), Text = Color3.fromRGB(255, 255, 255), Accent = Color3.fromRGB(170, 0, 255), Stroke = Color3.fromRGB(80, 40, 80) },
+        Blue = { Main = Color3.fromRGB(20, 25, 40), Top = Color3.fromRGB(30, 35, 50), Text = Color3.fromRGB(255, 255, 255), Accent = Color3.fromRGB(50, 100, 255), Stroke = Color3.fromRGB(40, 50, 80) },
+        Red = { Main = Color3.fromRGB(35, 20, 20), Top = Color3.fromRGB(45, 25, 25), Text = Color3.fromRGB(255, 255, 255), Accent = Color3.fromRGB(230, 50, 50), Stroke = Color3.fromRGB(80, 40, 40) },
     }
     local CurrentTheme = Themes.Dark
 
-    local function AddToRegistry(obj, prop, themeIndex) table.insert(Registry, {Object = obj, Property = prop, Type = themeIndex}); obj[prop] = CurrentTheme[themeIndex] end
+    local function AddToRegistry(obj, prop, themeIndex) table.insert(Registry, { Object = obj, Property = prop, Type = themeIndex }); obj[prop] = CurrentTheme[themeIndex] end
     local function Tween(obj, props, time) TweenService:Create(obj, TweenInfo.new(time or 0.3, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), props):Play() end
 
-    function Fenglib:SetTheme(themeName) if Themes[themeName] then CurrentTheme = Themes[themeName]; for _, reg in pairs(Registry) do if reg.Object then Tween(reg.Object, {[reg.Property] = CurrentTheme[reg.Type]}) end end end end
+    function Fenglib:SetTheme(themeName) if Themes[themeName] then CurrentTheme = Themes[themeName]; for _, reg in pairs(Registry) do if reg.Object then Tween(reg.Object, { [reg.Property] = CurrentTheme[reg.Type] }) end end end end
     function Fenglib:SetSFXEnabled(state) SFXEnabled = state end
 
     function Fenglib:CreateWindow(Config)
         local Window = {}
-        local Title = Config.Title or "M0dzn UI"
+        local TitleText = Config.Title or "M0dzn UI"
         local Subtitle = Config.Subtitle
-        local Keybind = Config.Keybind 
-        local IconAsset = Config.Icon  
-        
+        local Keybind = Config.Keybind
+        local IconAsset = Config.Icon
+
         local ScreenGui = Instance.new("ScreenGui")
         ScreenGui.Name = "FengYu-133"
         ScreenGui.Parent = parentUI
@@ -227,8 +225,13 @@ local function LoadMainScript()
         ScreenGui.ScreenInsets = Enum.ScreenInsets.None
 
         local MainFrame = Instance.new("Frame")
-        MainFrame.Size = UDim2.new(0, 0, 0, 0); MainFrame.Position = UDim2.new(0.5, 0, 0.5, 0); MainFrame.AnchorPoint = Vector2.new(0.5, 0.5); MainFrame.ClipsDescendants = true; MainFrame.Parent = ScreenGui
-        Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 10); AddToRegistry(MainFrame, "BackgroundColor3", "Main")
+        MainFrame.Size = UDim2.new(0, 0, 0, 0)
+        MainFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
+        MainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+        MainFrame.ClipsDescendants = true
+        MainFrame.Parent = ScreenGui
+        Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 10)
+        AddToRegistry(MainFrame, "BackgroundColor3", "Main")
 
         local Stroke = Instance.new("UIStroke"); Stroke.Thickness = 2; Stroke.Parent = MainFrame; AddToRegistry(Stroke, "Color", "Stroke")
 
@@ -255,14 +258,14 @@ local function LoadMainScript()
 
         CloseBtn.MouseButton1Click:Connect(function() PlaySound(Sounds.Click); ScreenGui:Destroy() end)
         MinimizeBtn.MouseButton1Click:Connect(function() PlaySound(Sounds.Click); MainFrame.Visible = false end)
-        local isMaximized = false; local originalSize, originalPosition  
+        local isMaximized = false; local originalSize, originalPosition
         ResizeBtn.MouseButton1Click:Connect(function()
             PlaySound(Sounds.Click)
             if not isMaximized then originalSize = MainFrame.Size; originalPosition = MainFrame.Position; Tween(MainFrame, {Size = UDim2.new(1, -40, 1, -40), Position = UDim2.new(0.5, 0, 0.5, 0)}, 0.4); isMaximized = true
             else Tween(MainFrame, {Size = originalSize, Position = originalPosition}, 0.4); isMaximized = false end
         end)
 
-        local TitleLabel = Instance.new("TextLabel"); TitleLabel.Text = Title; TitleLabel.BackgroundTransparency = 1; TitleLabel.Font = Enum.Font.GothamBold; TitleLabel.TextSize = 16; TitleLabel.TextXAlignment = Enum.TextXAlignment.Left; TitleLabel.Parent = Topbar; AddToRegistry(TitleLabel, "TextColor3", "Text")
+        local TitleLabel = Instance.new("TextLabel"); TitleLabel.Text = TitleText; TitleLabel.BackgroundTransparency = 1; TitleLabel.Font = Enum.Font.GothamBold; TitleLabel.TextSize = 16; TitleLabel.TextXAlignment = Enum.TextXAlignment.Left; TitleLabel.Parent = Topbar; AddToRegistry(TitleLabel, "TextColor3", "Text")
         if Subtitle then
             TitleLabel.Size = UDim2.new(1, -180, 0, 20); TitleLabel.Position = UDim2.new(0, 50, 0, 5)
             local SubtitleLabel = Instance.new("TextLabel"); SubtitleLabel.Text = Subtitle; SubtitleLabel.Size = UDim2.new(1, -180, 0, 15); SubtitleLabel.Position = UDim2.new(0, 50, 0, 25); SubtitleLabel.BackgroundTransparency = 1; SubtitleLabel.Font = Enum.Font.Gotham; SubtitleLabel.TextSize = 12; SubtitleLabel.TextTransparency = 0.4; SubtitleLabel.TextXAlignment = Enum.TextXAlignment.Left; SubtitleLabel.Parent = Topbar; AddToRegistry(SubtitleLabel, "TextColor3", "Text")
@@ -272,14 +275,14 @@ local function LoadMainScript()
         local TabContainer = Instance.new("ScrollingFrame"); TabContainer.Size = UDim2.new(0, 140, 0.85, 0); TabContainer.BackgroundTransparency = 1; TabContainer.ScrollBarThickness = 0; TabContainer.Parent = Content
         local TabList = Instance.new("UIListLayout"); TabList.Padding = UDim.new(0, 5); TabList.SortOrder = Enum.SortOrder.LayoutOrder; TabList.Parent = TabContainer
         local ProfileFrame = Instance.new("Frame"); ProfileFrame.Size = UDim2.new(0, 140, 0, 35); ProfileFrame.Position = UDim2.new(0, 0, 1, -35); ProfileFrame.BackgroundTransparency = 1; ProfileFrame.Parent = Content
-        
+
         local Avatar = Instance.new("ImageLabel"); Avatar.Size = UDim2.new(0, 30, 0, 30); Avatar.Position = UDim2.new(0, 0, 0.5, -15); Avatar.BackgroundColor3 = Color3.fromRGB(20,20,20); Avatar.Image = "rbxassetid://78229538488090"; Avatar.Parent = ProfileFrame; Instance.new("UICorner", Avatar).CornerRadius = UDim.new(1,0)
         local DispName = Instance.new("TextLabel"); DispName.Text = LocalPlayer.DisplayName; DispName.Size = UDim2.new(1, -35, 0, 15); DispName.Position = UDim2.new(0, 35, 0, 2); DispName.BackgroundTransparency = 1; DispName.Font = Enum.Font.GothamBold; DispName.TextSize = 12; DispName.TextXAlignment = Enum.TextXAlignment.Left; DispName.Parent = ProfileFrame; AddToRegistry(DispName, "TextColor3", "Text")
         local UsrName = Instance.new("TextLabel"); UsrName.Text = "@"..LocalPlayer.Name; UsrName.Size = UDim2.new(1, -35, 0, 15); UsrName.Position = UDim2.new(0, 35, 0, 16); UsrName.BackgroundTransparency = 1; UsrName.Font = Enum.Font.Gotham; UsrName.TextSize = 11; UsrName.TextTransparency = 0.4; UsrName.TextXAlignment = Enum.TextXAlignment.Left; UsrName.Parent = ProfileFrame; AddToRegistry(UsrName, "TextColor3", "Text")
         local Line = Instance.new("Frame"); Line.Size = UDim2.new(0, 1, 1, 0); Line.Position = UDim2.new(0, 145, 0, 0); Line.Parent = Content; AddToRegistry(Line, "BackgroundColor3", "Stroke")
         local PageContainer = Instance.new("Frame"); PageContainer.Size = UDim2.new(1, -155, 1, 0); PageContainer.Position = UDim2.new(0, 155, 0, 0); PageContainer.BackgroundTransparency = 1; PageContainer.Parent = Content
 
-        Tween(MainFrame, {Size = UDim2.new(0, 500, 0, 299)}, 0.6)
+        Tween(MainFrame, {Size = UDim2.new(0, 500, 0, 320)}, 0.6)
 
         local dragging = false; local dragInput, dragStart, startPos
         local function updateDrag(input)
@@ -293,11 +296,11 @@ local function LoadMainScript()
 
         local function toggleMainFrame()
             if MainFrame.Visible then MainFrame.Visible = false
-            else MainFrame.Size = UDim2.new(0,0,0,0); MainFrame.Visible = true; Tween(MainFrame, {Size = UDim2.new(0, 500, 0, 299)}, 0.4) end
+            else MainFrame.Size = UDim2.new(0,0,0,0); MainFrame.Visible = true; Tween(MainFrame, {Size = UDim2.new(0, 500, 0, 320)}, 0.4) end
         end
         UserInputService.InputBegan:Connect(function(input, gpe) if not gpe and Keybind and input.KeyCode == Keybind then toggleMainFrame() end end)
 
-        local OpenButton = Instance.new("ImageButton"); OpenButton.Name = "FloatingOpenButton"; OpenButton.Parent = ScreenGui; OpenButton.BackgroundColor3 = CurrentTheme.Accent; OpenButton.BackgroundTransparency = 0.85; OpenButton.Position = UDim2.new(0.92, 0, 0.01, 0); OpenButton.Size = UDim2.new(0, 40, 0, 40); OpenButton.Active = true; OpenButton.Draggable = true; OpenButton.Image = "rbxassetid://84830962019412"; OpenButton.ImageColor3 = Color3.fromRGB(255, 255, 255); OpenButton.ImageTransparency = 0.15; OpenButton.ZIndex = 10  
+        local OpenButton = Instance.new("ImageButton"); OpenButton.Name = "FloatingOpenButton"; OpenButton.Parent = ScreenGui; OpenButton.BackgroundColor3 = CurrentTheme.Accent; OpenButton.BackgroundTransparency = 0.85; OpenButton.Position = UDim2.new(0.92, 0, 0.01, 0); OpenButton.Size = UDim2.new(0, 40, 0, 40); OpenButton.Active = true; OpenButton.Image = "rbxassetid://84830962019412"; OpenButton.ImageColor3 = Color3.fromRGB(255, 255, 255); OpenButton.ImageTransparency = 0.15; OpenButton.ZIndex = 10
         Instance.new("UICorner", OpenButton).CornerRadius = UDim.new(0, 8)
         local openStroke = Instance.new("UIStroke"); openStroke.Parent = OpenButton; openStroke.Color = Color3.fromRGB(180, 180, 180); openStroke.Thickness = 1.2; openStroke.Transparency = 0.4
         startNeonFlowEffect(OpenButton, "BackgroundColor3", 0.012); createPulseGlow(openStroke)
@@ -357,10 +360,33 @@ local function LoadMainScript()
                     if Enabled then PlaySound(Sounds.ToggleOn) else PlaySound(Sounds.ToggleOff) end
                     local targetColor = Enabled and CurrentTheme.Accent or Color3.fromRGB(60, 60, 60); Tween(Switch, {ImageColor3 = targetColor}, 0.2)
                     local targetPos = Enabled and UDim2.new(1, -8, 0.5, 0) or UDim2.new(0, 8, 0.5, 0); Tween(Dot, {Position = targetPos}, 0.2)
-                    ConfigObjects[toggleText].Value = Enabled; callback(Enabled); Window:Notification(toggleText .. ": " .. tostring(Enabled))
+                    callback(Enabled); Window:Notification(toggleText .. ": " .. tostring(Enabled))
                 end
                 Btn.MouseButton1Click:Connect(function() Enabled = not Enabled; Update() end)
-                ConfigObjects[toggleText] = {Type = "Toggle", Value = Enabled, Set = function(val) Enabled = val; Switch.ImageColor3 = Enabled and CurrentTheme.Accent or Color3.fromRGB(60, 60, 60); Dot.Position = Enabled and UDim2.new(1, -8, 0.5, 0) or UDim2.new(0, 8, 0.5, 0); callback(Enabled) end}
+                local holder = { Type = "Toggle", Value = Enabled, Set = function(val) Enabled = val; Switch.ImageColor3 = Enabled and CurrentTheme.Accent or Color3.fromRGB(60, 60, 60); Dot.Position = Enabled and UDim2.new(1, -8, 0.5, 0) or UDim2.new(0, 8, 0.5, 0); callback(Enabled) end }
+                ConfigObjects[toggleText] = holder
+                return holder
+            end
+
+            child.Slider = function(_, sliderText, min, max, default, callback)
+                min = min or 0; max = max or 100; local value = default or min
+                local Container = Instance.new("Frame"); Container.Size = UDim2.new(1, 0, 0, 50); Container.BackgroundTransparency = 1; Container.Parent = contentContainer
+                local Label = Instance.new("TextLabel"); Label.Text = sliderText .. ": " .. value; Label.Size = UDim2.new(1, 0, 0, 20); Label.BackgroundTransparency = 1; Label.Font = Enum.Font.Gotham; Label.TextSize = 14; Label.TextXAlignment = Enum.TextXAlignment.Left; Label.Parent = Container; AddToRegistry(Label, "TextColor3", "Text")
+                local Bar = Instance.new("Frame"); Bar.Size = UDim2.new(1, -4, 0, 6); Bar.Position = UDim2.new(0, 0, 0, 32); Bar.BackgroundColor3 = Color3.fromRGB(60, 60, 70); Bar.Parent = Container; Instance.new("UICorner", Bar).CornerRadius = UDim.new(1, 0)
+                local Fill = Instance.new("Frame"); Fill.Size = UDim2.new((value - min) / (max - min), 0, 1, 0); Fill.BackgroundColor3 = CurrentTheme.Accent; Fill.Parent = Bar; Instance.new("UICorner", Fill).CornerRadius = UDim.new(1, 0)
+                local Head = Instance.new("Frame"); Head.Size = UDim2.new(0, 14, 0, 14); Head.AnchorPoint = Vector2.new(0.5, 0.5); Head.Position = UDim2.new((value - min) / (max - min), 0, 0.5, 0); Head.BackgroundColor3 = Color3.new(1,1,1); Head.Parent = Bar; Instance.new("UICorner", Head).CornerRadius = UDim.new(1, 0)
+                local Hit = Instance.new("TextButton"); Hit.Size = UDim2.new(1, 0, 0, 20); Hit.Position = UDim2.new(0, 0, 0.5, -10); Hit.BackgroundTransparency = 1; Hit.Text = ""; Hit.Parent = Bar
+                local sDragging = false
+                local function setFromX(px)
+                    local pct = math.clamp((px - Bar.AbsolutePosition.X) / Bar.AbsoluteSize.X, 0, 1)
+                    Head.Position = UDim2.new(pct, 0, 0.5, 0); Fill.Size = UDim2.new(pct, 0, 1, 0)
+                    value = math.floor(min + pct * (max - min))
+                    Label.Text = sliderText .. ": " .. value
+                    callback(value)
+                end
+                Hit.InputBegan:Connect(function(i) if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then sDragging = true; setFromX(i.Position.X) end end)
+                UserInputService.InputChanged:Connect(function(i) if sDragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then setFromX(i.Position.X) end end)
+                UserInputService.InputEnded:Connect(function(i) if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then sDragging = false end end)
             end
             return child
         end
@@ -385,7 +411,7 @@ local function LoadMainScript()
             PageList:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(updateCanvas); task.spawn(function() task.wait(); updateCanvas() end)
 
             TabBtn.MouseButton1Click:Connect(function()
-                PlaySound(Sounds.Tab) 
+                PlaySound(Sounds.Tab)
                 for _, v in pairs(PageContainer:GetChildren()) do v.Visible = false end
                 for _, v in pairs(TabContainer:GetChildren()) do if v:IsA("TextButton") then Tween(v, {BackgroundTransparency = 1}); local content = v:FindFirstChild("ContentFrame"); if content then local textLabel = content:FindFirstChildOfClass("TextLabel"); if textLabel then Tween(textLabel, {TextColor3 = Color3.fromRGB(150,150,150)}) end end end end
                 Page.Visible = true; Tween(TabBtn, {BackgroundTransparency = 0.9, BackgroundColor3 = CurrentTheme.Accent}); Tween(TabText, {TextColor3 = CurrentTheme.Text})
@@ -400,15 +426,20 @@ local function LoadMainScript()
         end
         return Window
     end
-    function Fenglib:SetSFXEnabled(state) SFXEnabled = state end
 
+    -- ==========================================
+    -- 窗口
+    -- ==========================================
     local Window = Fenglib:CreateWindow({
         Title = "刷",
-        Subtitle = "全自动瞬移取餐/送达",
-        Keybind = Enum.KeyCode.RightShift, 
-        Icon = "rbxassetid://10709791437" 
+        Subtitle = "外卖印钞 + 车辆魔改",
+        Keybind = Enum.KeyCode.RightShift,
+        Icon = "rbxassetid://10709791437"
     })
 
+    -- ==========================================
+    -- Tab 1：外卖印钞机
+    -- ==========================================
     local MainTab = Window:Tab("外卖印钞机", "rbxassetid://10709791437")
     local MainSection = MainTab:Section("瞬移控制", "rbxassetid://10709791437", true)
 
@@ -426,7 +457,6 @@ local function LoadMainScript()
         while true do
             local waitTime = isRageMode and 0.05 or 0.5
             task.wait(waitTime)
-            
             pcall(function()
                 local char = player.Character
                 local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -435,13 +465,11 @@ local function LoadMainScript()
                 if isAutoYellow or isAutoGreen then
                     local yellowPos, greenPos = nil, nil
                     local yellowDist, greenDist = 999999, 999999
-
                     for _, obj in pairs(workspace:GetDescendants()) do
                         if obj:IsA("BillboardGui") then
                             local textLabel = obj:FindFirstChildOfClass("TextLabel")
                             local text = textLabel and textLabel.Text or ""
                             local part = obj.Adornee or obj.Parent
-                            
                             if part and part:IsA("BasePart") then
                                 local dist = (hrp.Position - part.Position).Magnitude
                                 if isAutoYellow and (text == "接" or string.find(text, "接单")) then
@@ -453,22 +481,18 @@ local function LoadMainScript()
                             end
                         end
                     end
-
                     if isAutoGreen and greenPos and greenDist > 4 then
                         hrp.CFrame = CFrame.new(greenPos + Vector3.new(0, 3, 0))
-                        hrp.Velocity = Vector3.new(0, 0, 0)
-                        
+                        hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
                         if isRageMode then
                             for i = 1, 5 do
                                 hrp.CFrame = CFrame.new(greenPos + Vector3.new(0, 3 + math.random(-2, 2), 0))
                                 task.wait(0.01)
                             end
-                        else
-                            task.wait(0.8) 
-                        end
+                        else task.wait(0.8) end
                     elseif isAutoYellow and yellowPos and yellowDist > 4 then
                         hrp.CFrame = CFrame.new(yellowPos + Vector3.new(0, 3, 0))
-                        hrp.Velocity = Vector3.new(0, 0, 0)
+                        hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
                         if not isRageMode then task.wait(0.8) else task.wait(0.05) end
                     end
                 end
@@ -482,34 +506,214 @@ local function LoadMainScript()
                                 local text = ""
                                 if gui:IsA("TextButton") then text = gui.Text end
                                 if text == "" or text == nil then
-                                    for _, child in pairs(gui:GetDescendants()) do
-                                        if child:IsA("TextLabel") and child.Text ~= "" then
-                                            text = child.Text
-                                            break
-                                        end
+                                    for _, ch in pairs(gui:GetDescendants()) do
+                                        if ch:IsA("TextLabel") and ch.Text ~= "" then text = ch.Text; break end
                                     end
                                 end
-                                
                                 if string.find(text, "接单") then
                                     pcall(function() firesignal(gui.MouseButton1Click) end)
                                     pcall(function() gui:Activate() end)
                                     clicked = true
-                                    break 
+                                    break
                                 end
                             end
                         end
-                        if clicked then
-                            if not isRageMode then task.wait(1) end
-                        end
+                        if clicked and not isRageMode then task.wait(1) end
                     end
                 end
             end)
         end
     end)
+
+    -- ==========================================
+    -- Tab 2：车辆魔改
+    -- ==========================================
+    local CarTab = Window:Tab("车辆魔改", "rbxassetid://10709791437")
+    local PhysSection = CarTab:Section("物理控制", "rbxassetid://10709791437", true)
+    local SpeedSection = CarTab:Section("起步加速", "rbxassetid://10709791437", true)
+
+    local isBalance = false
+    local isAntiSlip = false
+    local isBoostActive = false
+    local isBurnout = false
+    local boostSpeed = 500
+
+    PhysSection:Toggle("⚖️ 绝对防翻车", false, function(s) isBalance = s end)
+    PhysSection:Toggle("🛞 车辆防侧滑", false, function(s) isAntiSlip = s end)
+    PhysSection:Toggle("🔥 原地烧胎", false, function(s) isBurnout = s end)
+    SpeedSection:Toggle("开启起步加速", false, function(s) isBoostActive = s end)
+    SpeedSection:Slider("目标速度", 0, 2000, boostSpeed, function(v) boostSpeed = v end)
+
+    -- ==========================================
+    -- 车辆物理
+    -- ==========================================
+    local activeAO = nil
+    local netOwnerTried = false
+    local BOOST_SOFT_CAP = 1200
+
+    local burnoutEffects = {}
+
+    local function findWheels(model, fallbackPart)
+        local wheels = {}
+        if model and model:IsA("Model") then
+            for _, d in ipairs(model:GetDescendants()) do
+                if d:IsA("BasePart") then
+                    local n = string.lower(d.Name)
+                    if string.find(n, "wheel") or string.find(n, "tire") or string.find(n, "tyre") or string.find(n, "轮") then
+                        table.insert(wheels, d)
+                    end
+                end
+            end
+        end
+        if #wheels == 0 and fallbackPart then table.insert(wheels, fallbackPart) end
+        return wheels
+    end
+
+    local function setupBurnout(carPart, carModel)
+        if #burnoutEffects > 0 then return end
+        local wheels = findWheels(carModel, carPart)
+        for _, w in ipairs(wheels) do
+            local att = Instance.new("Attachment")
+            att.Parent = w
+            local pe = Instance.new("ParticleEmitter")
+            pe.Name = "FatFishBurnoutSmoke"
+            pe.Texture = "rbxassetid://244221440"
+            pe.Rate = 80
+            pe.Lifetime = NumberRange.new(0.7, 1.4)
+            pe.Speed = NumberRange.new(3, 6)
+            pe.SpreadAngle = Vector2.new(25, 25)
+            pe.Rotation = NumberRange.new(0, 360)
+            pe.RotSpeed = NumberRange.new(-90, 90)
+            pe.Size = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.6),
+                NumberSequenceKeypoint.new(0.4, 1.6),
+                NumberSequenceKeypoint.new(1, 2.4),
+            })
+            pe.Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.4),
+                NumberSequenceKeypoint.new(1, 1),
+            })
+            pe.Color = ColorSequence.new(Color3.fromRGB(210, 210, 210), Color3.fromRGB(120, 120, 120))
+            pe.LightEmission = 0.2
+            pe.Parent = att
+            table.insert(burnoutEffects, att)
+            table.insert(burnoutEffects, pe)
+        end
+        local snd = Instance.new("Sound")
+        snd.Name = "FatFishBurnoutSound"
+        snd.SoundId = "rbxassetid://9118823103"
+        snd.Volume = 1.2
+        snd.Looped = true
+        snd.Parent = carPart
+        snd:Play()
+        table.insert(burnoutEffects, snd)
+    end
+
+    local function teardownBurnout()
+        for _, obj in ipairs(burnoutEffects) do
+            if obj and obj.Parent then pcall(function() obj:Destroy() end) end
+        end
+        burnoutEffects = {}
+    end
+
+    local function clearAO()
+        if activeAO and activeAO.Parent then activeAO:Destroy() end
+        activeAO = nil
+    end
+
+    RunService.Heartbeat:Connect(function()
+        local char = player.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local seat = hum and hum.SeatPart
+        local inCar = false
+        local carPart = nil
+        local carModel = nil
+
+        if seat and (seat:IsA("VehicleSeat") or seat:IsA("Seat")) then
+            inCar = true
+            carModel = seat.Parent
+            if carModel then
+                if carModel:IsA("Model") then
+                    carPart = carModel:FindFirstChild("HumanoidRootPart") or carModel.PrimaryPart or carModel:FindFirstChild("Chassis") or seat
+                else
+                    carPart = seat
+                end
+            end
+            if carPart and not netOwnerTried then
+                netOwnerTried = true
+                pcall(function() carPart:SetNetworkOwner(player) end)
+            end
+        end
+
+        if inCar and carPart then
+            local look = carPart.CFrame.LookVector
+            local flatLook = Vector3.new(look.X, 0, look.Z)
+            if flatLook.Magnitude > 0.01 then flatLook = flatLook.Unit else flatLook = look end
+
+            -- 1. 防翻车
+            if isBalance then
+                local upY = carPart.CFrame.UpVector.Y
+                if upY < 0.85 then
+                    if not activeAO or activeAO.Parent ~= carPart then
+                        clearAO()
+                        local att = Instance.new("Attachment"); att.Parent = carPart
+                        local ao = Instance.new("AlignOrientation")
+                        ao.Name = "FatFishAO"
+                        ao.Mode = Enum.OrientationAlignmentMode.OneAttachment
+                        ao.Attachment0 = att
+                        ao.MaxTorque = 25000
+                        ao.Responsiveness = 12
+                        ao.Parent = carPart
+                        activeAO = ao
+                    end
+                    activeAO.CFrame = CFrame.Angles(0, math.rad(carPart.Orientation.Y), 0)
+                else
+                    if activeAO then clearAO() end
+                end
+            else
+                if activeAO then clearAO() end
+            end
+
+            -- 2. 防侧滑
+            if isAntiSlip then
+                local vel = carPart.AssemblyLinearVelocity
+                local right = carPart.CFrame.RightVector
+                local lateral = vel:Dot(right)
+                if math.abs(lateral) > 3 then
+                    carPart.AssemblyLinearVelocity = vel - right * lateral * 0.35
+                end
+            end
+
+            -- 3. 烧胎（与加速互斥，烧胎优先）
+            if isBurnout then
+                setupBurnout(carPart, carModel)
+                local vel = carPart.AssemblyLinearVelocity
+                local jitter = math.sin(tick() * 30) * 0.8
+                carPart.AssemblyLinearVelocity = Vector3.new(0, vel.Y, 0) + flatLook * jitter
+            else
+                if #burnoutEffects > 0 then teardownBurnout() end
+                -- 4. 起步加速
+                if isBoostActive then
+                    local throttle = 0
+                    if seat:IsA("VehicleSeat") then throttle = seat.Throttle end
+                    local vel = carPart.AssemblyLinearVelocity
+                    local fwdSpeed = vel:Dot(flatLook)
+                    if fwdSpeed > 0 or throttle > 0 then
+                        local target = math.min(boostSpeed, BOOST_SOFT_CAP)
+                        carPart.AssemblyLinearVelocity = flatLook * target + Vector3.new(0, vel.Y, 0)
+                    end
+                end
+            end
+        else
+            if activeAO then clearAO() end
+            if #burnoutEffects > 0 then teardownBurnout() end
+            netOwnerTried = false
+        end
+    end)
 end
 
 -- ==========================================
--- 启动自动验证
+-- 启动验证
 -- ==========================================
 VerifyBtn.MouseButton1Click:Connect(function()
     local userKey = Input.Text
@@ -520,7 +724,7 @@ VerifyBtn.MouseButton1Click:Connect(function()
 
     Status.Text = "⏳ 正在自动识别设备并验证..."
     Status.TextColor3 = Color3.fromRGB(255, 200, 0)
-    
+
     task.spawn(function()
         local getSuccess, response = pcall(function()
             local req = request or http_request or syn.request
@@ -531,7 +735,7 @@ VerifyBtn.MouseButton1Click:Connect(function()
             })
             return res.Body
         end)
-        
+
         if not getSuccess then
             Status.Text = "❌ 网络错误，无法连接云端！"
             return
@@ -539,7 +743,7 @@ VerifyBtn.MouseButton1Click:Connect(function()
 
         local decoded = HttpService:JSONDecode(response)
         local data = decoded.record
-        
+
         if data[userKey] == nil then
             Status.Text = "❌ 卡密不存在！"
             task.wait(2)
@@ -552,7 +756,6 @@ VerifyBtn.MouseButton1Click:Connect(function()
         if keyInfo.used == false then
             data[userKey].used = true
             data[userKey].device = myHWID
-            
             local req = request or http_request or syn.request
             req({
                 Url = API_URL,
@@ -560,22 +763,20 @@ VerifyBtn.MouseButton1Click:Connect(function()
                 Headers = { ["Content-Type"] = "application/json", ["X-Master-Key"] = MASTER_KEY },
                 Body = HttpService:JSONEncode(data)
             })
-            
             Status.Text = "✅ 验证成功！自动绑定当前设备！"
             Status.TextColor3 = Color3.fromRGB(0, 255, 100)
             task.wait(1)
-            KeyUI:Destroy() 
-            LoadMainScript() 
-            
+            KeyUI:Destroy()
+            LoadMainScript()
         elseif keyInfo.used == true then
             if keyInfo.device == myHWID then
                 Status.Text = "✅ 设备匹配成功！欢迎大佬！"
                 Status.TextColor3 = Color3.fromRGB(0, 255, 100)
                 task.wait(1)
-                KeyUI:Destroy() 
-                LoadMainScript() 
+                KeyUI:Destroy()
+                LoadMainScript()
             else
-                Status.Text = "❌ 卡密已被其他手机绑定！"
+                Status.Text = "❌ 卡密已被其他设备绑定！"
                 task.wait(2)
                 player:Kick("❌ 该卡密已被其他设备绑定！\n如需换绑请联系小黑QQ:3927252238")
             end
